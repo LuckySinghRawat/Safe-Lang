@@ -2,11 +2,14 @@ package com.safelang.cli;
 
 import com.safelang.core.Lexer;
 import com.safelang.core.Parser;
+import com.safelang.core.SafeLangException;
 import com.safelang.core.Token;
 
-import java.io.BufferedReader;
-import java.io.FileReader;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -21,30 +24,28 @@ public final class Main {
 
     public static void main(String[] args) {
         String filePath = args.length > 0 ? args[0] : DEFAULT_PROGRAM;
-        StringBuilder program = new StringBuilder();
+        String sourceCode;
 
-        try (BufferedReader reader = new BufferedReader(new FileReader(filePath))) {
-            String line;
-
-            while ((line = reader.readLine()) != null) {
-                program.append(line).append("\n");
-            }
-        } catch (IOException e) {
+        try {
+            sourceCode = Files.readString(Path.of(filePath), StandardCharsets.UTF_8);
+        } catch (IOException | InvalidPathException e) {
             System.out.println("Error reading file: " + e.getMessage());
             return;
         }
 
-        String sourceCode = program.toString();
+        try {
+            List<Token> tokens = new Lexer(sourceCode).tokenize();
 
-        Lexer lexer = new Lexer(sourceCode);
-
-        System.out.println("------------Tokens----------------");
-        List<Token> tokens = lexer.tokenize();
-        for (Token t : tokens) {
-            System.out.println(t.getCategory() + ": " + t.getValue());
+            System.out.println("------------Tokens----------------");
+            for (Token t : tokens) {
+                System.out.println(t.category() + ": " + t.value());
+            }
+            System.out.println("------------Execution-------------");
+            Parser parser = new Parser(tokens);
+            parser.parse();
+            System.out.print(parser.getOutput());
+        } catch (SafeLangException e) {
+            System.out.println(e.getMessage());
         }
-        System.out.println("------------Execution-------------");
-        Parser parser = new Parser(tokens);
-        parser.parse();
     }
 }

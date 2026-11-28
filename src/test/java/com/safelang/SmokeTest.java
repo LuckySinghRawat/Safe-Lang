@@ -25,10 +25,10 @@ class SmokeTest {
 
         assertNotNull(tokens);
         assertEquals(5, tokens.size(), "SAFELET, ID, ASSIGN, NUMBER, EOF");
-        assertEquals(TokenType.SAFELET, tokens.get(0).getType());
-        assertEquals("Safelet", tokens.get(0).getValue());
-        assertEquals("KEYWORD", tokens.get(0).getCategory());
-        assertEquals(TokenType.EOF, tokens.get(tokens.size() - 1).getType());
+        assertEquals(TokenType.SAFELET, tokens.get(0).type());
+        assertEquals("Safelet", tokens.get(0).value());
+        assertEquals("KEYWORD", tokens.get(0).category());
+        assertEquals(TokenType.EOF, tokens.get(tokens.size() - 1).type());
     }
 
     @Test

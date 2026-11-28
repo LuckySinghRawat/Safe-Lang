@@ -236,7 +236,7 @@ public final class SafeLangGui {
                     List<Token> tokens = lexer.tokenize();
 
                     for (Token t : tokens) {
-                        tableModel.addRow(new Object[]{t.getCategory(), t.getValue()});
+                        tableModel.addRow(new Object[]{t.category(), t.value()});
                     }
 
                     if (tokens.size() <= 1) { // Only EOF token

@@ -2,29 +2,52 @@ package com.safelang.core;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Character-by-character scanner that turns Safe-Lang source text into {@link Token}s.
+ *
+ * <p>All state is per-instance, so concurrent lexers never share anything.</p>
  */
 public final class Lexer {
 
     private final String input;
     private int pos;
+    private int line = 1;
+    private int column = 1;
     private char currChar;
 
     public Lexer(String input) {
-        this.input = input;
-        currChar = input.length() > 0 ? input.charAt(0) : '\0';
+        String source = Objects.requireNonNull(input, "input");
+        this.input = source.startsWith("\uFEFF") ? source.substring(1) : source;
+        currChar = this.input.isEmpty() ? '\0' : this.input.charAt(0);
     }
 
     private void advance() {
+        char consumed = currChar;
+        if (consumed == '\0') {
+            return;
+        }
+        if (consumed == '\n') {
+            line++;
+            column = 1;
+        } else if (consumed == '\r') {
+            line++;
+            column = 1;
+            // Treat \r\n as one newline.
+            if (pos + 1 < input.length() && input.charAt(pos + 1) == '\n') {
+                pos++;
+            }
+        } else {
+            column++;
+        }
         pos++;
-        currChar = input.length() > pos ? input.charAt(pos) : '\0';
+        currChar = pos < input.length() ? input.charAt(pos) : '\0';
     }
 
     private char peek() {
         int nextPos = pos + 1;
-        return input.length() > nextPos ? input.charAt(nextPos) : '\0';
+        return nextPos < input.length() ? input.charAt(nextPos) : '\0';
     }
 
     private void skipWhiteSpace() {
@@ -34,8 +57,7 @@ public final class Lexer {
     }
 
     private void skipComment() {
-        // Skip from // to end of line
-        while (currChar != '\n' && currChar != '\0') {
+        while (currChar != '\n' && currChar != '\r' && currChar != '\0') {
             advance();
         }
     }
@@ -49,13 +71,25 @@ public final class Lexer {
         return sb.toString();
     }
 
-    private String identifier() {
+    private Token identifier(int startLine, int startColumn) {
         StringBuilder sb = new StringBuilder();
         while (Character.isLetterOrDigit(currChar) || currChar == '_') {
             sb.append(currChar);
             advance();
         }
-        return sb.toString();
+        String id = sb.toString();
+        TokenType type = switch (id) {
+            case "Safelet" -> TokenType.SAFELET;
+            case "Safeprint" -> TokenType.SAFEPRINT;
+            case "Safeif" -> TokenType.SAFEIF;
+            case "Safeelse" -> TokenType.SAFEELSE;
+            case "Safewhile" -> TokenType.SAFEWHILE;
+            case "safeinput" -> TokenType.SAFEINPUT;
+            case "int" -> TokenType.TYPE_INT;
+            case "str" -> TokenType.TYPE_STR;
+            default -> TokenType.ID;
+        };
+        return new Token(type, id, startLine, startColumn);
     }
 
     /**
@@ -65,25 +99,23 @@ public final class Lexer {
         List<Token> tokens = new ArrayList<>();
 
         while (currChar != '\0') {
-            // Skip whitespace
             if (Character.isWhitespace(currChar)) {
                 skipWhiteSpace();
                 continue;
             }
-
-            // Skip comments: // until end of line
             if (currChar == '/' && peek() == '/') {
                 skipComment();
                 continue;
             }
 
-            // Numbers
+            int startLine = line;
+            int startColumn = column;
+
             if (Character.isDigit(currChar)) {
-                tokens.add(new Token(TokenType.NUMBER, number()));
+                tokens.add(new Token(TokenType.NUMBER, number(), startLine, startColumn));
                 continue;
             }
 
-            // Strings
             if (currChar == '"') {
                 advance();
                 StringBuilder str = new StringBuilder();
@@ -91,116 +123,63 @@ public final class Lexer {
                     str.append(currChar);
                     advance();
                 }
-                if (currChar == '"') {
-                    advance();
+                if (currChar == '\0') {
+                    throw SafeLangException.lexical("Unterminated string literal", startLine, startColumn);
                 }
-                tokens.add(new Token(TokenType.STRING, str.toString()));
+                advance();
+                tokens.add(new Token(TokenType.STRING, str.toString(), startLine, startColumn));
                 continue;
             }
 
-            // Identifiers and keywords
             if (Character.isLetter(currChar) || currChar == '_') {
-                String id = identifier();
-                switch (id) {
-                    case "Safelet":
-                        tokens.add(new Token(TokenType.SAFELET, id));
-                        break;
-                    case "Safeprint":
-                        tokens.add(new Token(TokenType.SAFEPRINT, id));
-                        break;
-                    case "Safeif":
-                        tokens.add(new Token(TokenType.SAFEIF, id));
-                        break;
-                    case "Safeelse":
-                        tokens.add(new Token(TokenType.SAFEELSE, id));
-                        break;
-                    case "Safewhile":
-                        tokens.add(new Token(TokenType.SAFEWHILE, id));
-                        break;
-                    case "safeinput":
-                        tokens.add(new Token(TokenType.SAFEINPUT, id));
-                        break;
-                    case "int":
-                        tokens.add(new Token(TokenType.TYPE_INT, id));
-                        break;
-                    case "str":
-                        tokens.add(new Token(TokenType.TYPE_STR, id));
-                        break;
-                    default:
-                        tokens.add(new Token(TokenType.ID, id));
-                        break;
-                }
+                tokens.add(identifier(startLine, startColumn));
                 continue;
             }
 
-            // Two-character operators (check before single-char)
             if (currChar == '>' && peek() == '=') {
-                tokens.add(new Token(TokenType.GTE, ">="));
                 advance();
                 advance();
+                tokens.add(new Token(TokenType.GTE, ">=", startLine, startColumn));
                 continue;
             }
             if (currChar == '<' && peek() == '=') {
-                tokens.add(new Token(TokenType.LTE, "<="));
                 advance();
                 advance();
+                tokens.add(new Token(TokenType.LTE, "<=", startLine, startColumn));
                 continue;
             }
             if (currChar == '=' && peek() == '=') {
-                tokens.add(new Token(TokenType.EQ, "=="));
                 advance();
                 advance();
+                tokens.add(new Token(TokenType.EQ, "==", startLine, startColumn));
                 continue;
             }
             if (currChar == '!' && peek() == '=') {
-                tokens.add(new Token(TokenType.NEQ, "!="));
                 advance();
                 advance();
+                tokens.add(new Token(TokenType.NEQ, "!=", startLine, startColumn));
                 continue;
             }
 
-            // Single-character tokens
-            switch (currChar) {
-                case '+':
-                    tokens.add(new Token(TokenType.PLUS, "+"));
-                    break;
-                case '-':
-                    tokens.add(new Token(TokenType.MINUS, "-"));
-                    break;
-                case '*':
-                    tokens.add(new Token(TokenType.MUL, "*"));
-                    break;
-                case '/':
-                    tokens.add(new Token(TokenType.DIV, "/"));
-                    break;
-                case '=':
-                    tokens.add(new Token(TokenType.ASSIGN, "="));
-                    break;
-                case '>':
-                    tokens.add(new Token(TokenType.GT, ">"));
-                    break;
-                case '<':
-                    tokens.add(new Token(TokenType.LT, "<"));
-                    break;
-                case '(':
-                    tokens.add(new Token(TokenType.LPAREN, "("));
-                    break;
-                case ')':
-                    tokens.add(new Token(TokenType.RPAREN, ")"));
-                    break;
-                case '{':
-                    tokens.add(new Token(TokenType.LBRACE, "{"));
-                    break;
-                case '}':
-                    tokens.add(new Token(TokenType.RBRACE, "}"));
-                    break;
-                default:
-                    throw new RuntimeException("Invalid Character: " + currChar);
-            }
+            TokenType type = switch (currChar) {
+                case '+' -> TokenType.PLUS;
+                case '-' -> TokenType.MINUS;
+                case '*' -> TokenType.MUL;
+                case '/' -> TokenType.DIV;
+                case '=' -> TokenType.ASSIGN;
+                case '>' -> TokenType.GT;
+                case '<' -> TokenType.LT;
+                case '(' -> TokenType.LPAREN;
+                case ')' -> TokenType.RPAREN;
+                case '{' -> TokenType.LBRACE;
+                case '}' -> TokenType.RBRACE;
+                default -> throw SafeLangException.lexical("Invalid character: '" + currChar + "'", line, column);
+            };
+            tokens.add(new Token(type, String.valueOf(currChar), startLine, startColumn));
             advance();
         }
 
-        tokens.add(new Token(TokenType.EOF, ""));
+        tokens.add(new Token(TokenType.EOF, "", line, column));
         return tokens;
     }
 }
