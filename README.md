@@ -51,7 +51,8 @@ Before running Safe-Lang, ensure you have the following installed on your system
 
 | Requirement          | Minimum Version | Download Link                                                   |
 | -------------------- | --------------- | --------------------------------------------------------------- |
-| **Java JDK**         | 8 or higher     | [Oracle JDK](https://www.oracle.com/java/technologies/downloads/) or [OpenJDK](https://openjdk.org/) |
+| **Java JDK**         | 17 or higher    | [Oracle JDK](https://www.oracle.com/java/technologies/downloads/) or [OpenJDK](https://openjdk.org/) |
+| **Apache Maven**     | 3.8 or higher   | [maven.apache.org](https://maven.apache.org/download.cgi)        |
 | **Operating System** | Any             | Windows / macOS / Linux                                         |
 
 ### Verify Java Installation
@@ -61,6 +62,7 @@ Open a terminal or command prompt and run:
 ```bash
 java -version
 javac -version
+mvn -version
 ```
 
 You should see output similar to:
@@ -68,26 +70,39 @@ You should see output similar to:
 ```
 java version "17.0.x" ...
 javac 17.0.x
+Apache Maven 3.9.x
 ```
 
-> **Note:** No external libraries or build tools (Maven/Gradle) are required. SafeLang uses only the Java Standard Library, including **Swing** for the GUI.
+> **Note:** Safe-Lang has **no third-party runtime dependencies** — it uses only the Java 17 Standard Library, including **Swing** for the GUI. JUnit 5 is declared in `test` scope only.
 
 ---
 
 ## 📁 Project Structure
 
 ```
-SafeLang/
+Safe-Lang/
 │
-├── Main.java          # CLI entry point — reads from f1.txt and executes
-├── SafeLangGUI.java   # GUI IDE — dark-themed editor with syntax highlighting
-├── lexer.java         # Lexical analyzer — tokenizes source code
-├── parser.java        # Recursive descent parser — parses and executes tokens
-├── token.java         # Token class and tokentype enum definitions
+├── pom.xml                        # Maven build (Java 17, shade fat JAR, JUnit 5)
+├── LICENSE                        # MIT License
 │
-├── f1.txt             # Sample Safe-Lang program (demo/test file)
-├── README.md          # Project documentation
-└── requirements.txt   # Project requirements and dependencies
+├── src/main/java/com/safelang/
+│   ├── core/
+│   │   ├── Token.java             # Token model
+│   │   ├── TokenType.java         # Token categories (enum)
+│   │   ├── Lexer.java             # Lexical analyzer — tokenizes source code
+│   │   └── Parser.java            # Recursive descent parser — parses and executes tokens
+│   ├── cli/
+│   │   └── Main.java              # CLI entry point — reads a .sl program and executes it
+│   └── gui/
+│       └── SafeLangGui.java       # GUI IDE — dark-themed editor with syntax highlighting
+│
+├── src/test/java/com/safelang/
+│   └── SmokeTest.java             # JUnit 5 smoke test (Lexer + Parser instantiation)
+│
+├── examples/
+│   └── demo.sl                    # Sample Safe-Lang program
+├── README.md                      # Project documentation
+└── image.png                      # IDE screenshot
 ```
 
 ---
@@ -101,13 +116,19 @@ git clone https://github.com/LuckySinghRawat/Safe-Lang.git
 cd Safe-Lang
 ```
 
-### 2. Compile All Java Files
+### 2. Build with Maven
 
 ```bash
-javac *.java
+mvn clean package
 ```
 
-This will compile all source files and generate `.class` files in the same directory.
+This compiles the sources under `src/main/java`, runs the JUnit 5 tests, and produces a runnable fat JAR at `target/safe-lang-1.0.0-SNAPSHOT.jar`.
+
+To run only the tests:
+
+```bash
+mvn clean test
+```
 
 ---
 
@@ -116,7 +137,7 @@ This will compile all source files and generate `.class` files in the same direc
 Launch the built-in Safe-Lang IDE with the dark-themed editor:
 
 ```bash
-java SafeLangGUI
+java -cp target/safe-lang-1.0.0-SNAPSHOT.jar com.safelang.gui.SafeLangGui
 ```
 
 ### IDE Layout
@@ -130,7 +151,7 @@ java SafeLangGUI
 
 ### How to Use the IDE
 
-1. Launch the IDE with `java SafeLangGUI`
+1. Launch the IDE with `java -cp target/safe-lang-1.0.0-SNAPSHOT.jar com.safelang.gui.SafeLangGui`
 2. Write your Safe-Lang code in the **Code Editor** panel
 3. Click the **"Run Code"** button
 4. View the generated tokens in the **Tokens Table**
@@ -140,9 +161,9 @@ java SafeLangGUI
 
 ## ⌨️ Running via CLI
 
-The CLI mode reads a Safe-Lang program from `f1.txt` and executes it:
+The CLI mode reads a Safe-Lang program from `examples/demo.sl` by default and executes it:
 
-### Step 1: Write your code in `f1.txt`
+### Step 1: Write your code in `examples/demo.sl`
 
 ```
 Safelet x = 10
@@ -153,7 +174,13 @@ Safeprint x + y
 ### Step 2: Run
 
 ```bash
-java Main
+java -jar target/safe-lang-1.0.0-SNAPSHOT.jar
+```
+
+You can also pass any other program file:
+
+```bash
+java -jar target/safe-lang-1.0.0-SNAPSHOT.jar path/to/program.sl
 ```
 
 ### Output
@@ -320,13 +347,13 @@ Source Code (.txt)
        ▼
 ┌─────────────┐
 │    Lexer     │  ← Tokenizes raw source code into tokens
-│ (lexer.java) │
+│ (Lexer.java) │
 └──────┬──────┘
-       │  List<token>
+       │  List<Token>
        ▼
 ┌──────────────┐
 │    Parser     │  ← Parses tokens using recursive descent
-│ (parser.java) │     and executes statements directly
+│ (Parser.java) │     and executes statements directly
 └──────┬───────┘
        │
        ▼
@@ -335,13 +362,14 @@ Source Code (.txt)
 
 ### Component Details
 
-| Component       | File               | Responsibility                                                   |
-| --------------- | ------------------ | ---------------------------------------------------------------- |
-| **Token**       | `token.java`       | Defines `tokentype` enum and `token` class with type categories  |
-| **Lexer**       | `lexer.java`       | Scans source code character-by-character to produce tokens       |
-| **Parser**      | `parser.java`      | Recursive descent parser that evaluates expressions and statements|
-| **CLI Runner**  | `Main.java`        | Reads `f1.txt`, runs lexer + parser, prints tokens and output    |
-| **GUI IDE**     | `SafeLangGUI.java` | Swing-based IDE with editor, token table, and output console     |
+| Component       | File                              | Responsibility                                                   |
+| --------------- | --------------------------------- | ---------------------------------------------------------------- |
+| **Token**       | `core/Token.java`                 | Token model with type category                                   |
+| **TokenType**   | `core/TokenType.java`             | `TokenType` enum defining all token categories                   |
+| **Lexer**       | `core/Lexer.java`                 | Scans source code character-by-character to produce tokens       |
+| **Parser**      | `core/Parser.java`                | Recursive descent parser that evaluates expressions and statements|
+| **CLI Runner**  | `cli/Main.java`                   | Reads a `.sl` file, runs lexer + parser, prints tokens           |
+| **GUI IDE**     | `gui/SafeLangGui.java`            | Swing-based IDE with editor, token table, and output console     |
 
 ### Parser Grammar (Simplified)
 
@@ -388,7 +416,7 @@ Safe-Lang provides clear, descriptive runtime error messages:
 
 ## 📄 License
 
-This project is intended for **educational and academic purposes**. Feel free to use, modify, and distribute it for learning compiler design concepts.
+Released under the **MIT License** — see [LICENSE](LICENSE) for the full text. The project is intended for **educational and academic purposes**; feel free to use, modify, and distribute it for learning compiler design concepts.
 
 ---
 
